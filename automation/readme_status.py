@@ -280,6 +280,7 @@ def provenance_rows() -> list[tuple[str, int, str]]:
         "transplant": "transplant.py moved a twin body in mechanically",
         "twin-port": "ported from a sibling overlay or RIC, by hand",
         "permuter": "decomp-permuter search reached 0",
+        "hand-derived": "body derived from the target assembly by hand",
         "model-fleet": "an OpenCode or llama worker wrote it",
         "claude-manual": "written or repaired by hand",
         "unknown": "evidence insufficient; **not** a guess",
@@ -976,7 +977,8 @@ def self_test() -> int:
     import match_provenance as _mp                            # type: ignore
     _blurbs = {
         "upstream-harvest", "shim-segment", "shim-header", "transplant",
-        "twin-port", "permuter", "model-fleet", "claude-manual", "unknown",
+        "twin-port", "permuter", "hand-derived", "model-fleet",
+        "claude-manual", "unknown",
     }
     _missing = [s for s in _mp._PRECEDENCE if s not in _blurbs]
     ck(not _missing,

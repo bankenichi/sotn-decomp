@@ -34,9 +34,16 @@ WHAT COUNTS AS A SOURCE
                    the divergences worked out BY HAND.
     permuter       decomp-permuter searched an existing compiling body to a
                    score of 0.
+    hand-derived   the body was derived from the target assembly and the
+                   compile/byte oracle by hand, with no donor body and no
+                   permuter contribution to the final match. This is the
+                   neutral label for asm-led work by any agent, not just
+                   Claude.
     model-fleet    an OpenCode or llama worker generated the C.
     claude-manual  written or repaired by hand/agent, including the cases where
-                   a model's C was correct but needed a declaration fix.
+                   a model's C was correct but needed a declaration fix. Kept
+                   for the historical records that already use it; new asm-led
+                   derivations should say `hand-derived` instead.
     unknown        the evidence does not support a claim. REPORTED, NOT HIDDEN.
 
     A match often has more than one contributor -- a model produces C, a human
@@ -54,10 +61,13 @@ WHY SOME RECORDS CANNOT BE ATTRIBUTED
 
 EVIDENCE, in the order it is trusted
     1. queue notes        explicit prose about how it was solved
-    2. queue fields       claimed_by, iterations, best_score, tier_reached
-    3. git                the commit that introduced the body (pickaxe on the
-                          function name), its subject and author
-    4. source file        the shim include that makes the body reachable
+    2. queue proof        the landing-time proof, read only when the note gives
+                          no method (a later report can overwrite it)
+    3. queue fields       claimed_by, iterations, best_score, tier_reached
+    4. git                a commit whose subject NAMES the function (pickaxe on
+                          the function name). A pickaxe hit can be a call-site
+                          commit, so an unnamed subject is not evidence.
+    5. source file        the shim include that makes the body reachable
 
 STRICTLY READ-ONLY. Never edits sources, never builds, never touches the queue.
 
@@ -90,7 +100,8 @@ QUEUE = Path(os.path.expanduser(
 # ---------------------------------------------------------------- the sources
 
 SOURCES = ("upstream-harvest", "shim-segment", "shim-header", "transplant",
-           "twin-port", "permuter", "model-fleet", "claude-manual", "unknown")
+           "twin-port", "permuter", "hand-derived", "claude-manual",
+           "model-fleet", "unknown")
 
 # Ordered by which step was DECISIVE, not by which happened first.
 #
@@ -115,9 +126,14 @@ SOURCES = ("upstream-harvest", "shim-segment", "shim-header", "transplant",
 # of this fork's machinery for it would be the largest overstatement available,
 # and the honest number for "what did the automation produce" depends on these
 # being subtracted first.
+#
+# `hand-derived` sits beside `claude-manual`, after the permuter: a search that
+# actually drove a body to zero is still the decisive step. The exception is an
+# explicit METHOD= token, which is the record's own declaration and outranks
+# this table entirely (see explicit_sources()).
 _PRECEDENCE = ("upstream-harvest", "shim-segment", "shim-header", "transplant",
-               "twin-port", "permuter", "claude-manual", "model-fleet",
-               "unknown")
+               "twin-port", "permuter", "hand-derived", "claude-manual",
+               "model-fleet", "unknown")
 
 # Every pattern below was read off real queue notes on 2026-08-03, not
 # invented. Keep them anchored to phrases the harness and its operators
@@ -141,7 +157,25 @@ _PATTERNS = (
     ("shim-header", re.compile(
         r"verbatim (copy|from)|copied (the )?body|relocated (body )?verbatim|"
         r"\brelocated verbatim\b|adopted shared body|"
-        r"\bcopied body from\b|shared body from", re.I)),
+        r"\bcopied body from\b|shared body from|"
+        # The giant-bro and room-entity shims write "Body at <header>:<line>
+        # via the giant-bro shim (#67)". None of the phrases above matched, so
+        # the note's own statement of method fell through to `unknown` the
+        # moment the batch commit subject stopped counting for it.
+        r"\bvia the [\w-]+ shim\b|\bshim \(#\d+\)|"
+        r"\ba shared implementation\b|\bBody at\s+\S+\.h\b|"
+        # The RNO0 create_entity proofs say "after copying verbatim body from
+        # src/st/create_entity.h into src/st/rno0/create_entity.c". The older
+        # alternatives cover "verbatim copy" and "copied body", not the
+        # "verbatim body from" word order, so those records fell through even
+        # though their proof named the header outright.
+        r"\bverbatim body from\b|\bbody copied from\b|"
+        # StepTowards states "removed `static` from header body ... body
+        # otherwise verbatim". PrimDecreaseBrightness states that
+        # "prim_helpers.h has two bodies" and which one the target uses. Both
+        # name a header as the body's home without using any earlier phrase.
+        r"\bheader body\b|\bbody otherwise verbatim\b|"
+        r"\b\S+\.h has \w+ bodies\b", re.I)),
     # THE TOOL'S OWN NAME WAS MISSING. transplant.py produces these matches and
     # writes "METHOD=TRANSPLANT-AUTO (not fleet)" into the note, and nothing
     # here matched the word. Measured 2026-08-10: func_us_801D3700_from_are and
@@ -154,19 +188,110 @@ _PATTERNS = (
         # by hand, so from_are, from_no0 and from_rcen -- all live in the queue
         # -- fell through. A hand-kept list of a naming convention's instances
         # drifts the moment the convention is used again.
+        #
+        # `matched from <file>.c` and `adapting ... from <file>.c` are how the
+        # BO6 RIC twins record themselves. They name a donor C file, which is
+        # what twin-port means; "matched from the asm" would not match because
+        # it names no `.c` donor.
         r"\bported from\b|\bmirrored\b|\btwin\b|\b_from_[a-z][a-z0-9]*\b|"
-        r"sibling overlay", re.I)),
+        r"sibling overlay|\bstructural donor\b|"
+        r"\bmatched from\s+\S+\.c\b|"
+        r"\badapt(?:ed|ing)\b[^.;|]{0,120}\bfrom\s+\S+\.c\b|"
+        r"\badapt(?:ed|ing)\s+\S+\.c\b", re.I)),
+    # Asm-led derivation. The note has to say the body came from the target
+    # assembly (or that it is hand-derived); a donor mention alone is not
+    # enough, because that is what twin-port is for.
+    ("hand-derived", re.compile(
+        r"\bhand[- ]derived\b|\bhand[- ]authored\b|"
+        r"\bbody derived from\b|\bderived directly from\b|"
+        r"\bno donor body\b", re.I)),
     ("permuter", re.compile(
         r"\bpermuter\b|seed promotion|\bscore-\d+ base\b|"
         r"\bpromoted to\b|iterations?\b.*\bscore 0\b", re.I)),
     ("claude-manual", re.compile(
-        r"\bwrote per proposal\b|\bper patch note\b|\bhand-\w+\b|"
+        # `hand-\w+` was removed: it matched `hand-derived`, `hand-authored`
+        # and `hand-authoring`, so asm-led work collected a legacy
+        # claude-manual contributor it never earned. The six historical
+        # claude-manual records each carry one of the phrases below or an
+        # explicit METHOD=CLAUDE-MANUAL token.
+        r"\bwrote per proposal\b|\bper patch note\b|"
         r"the model'?s C was\b|\bfixed by declaring\b|\bmanually\b|"
         r"\bwrote the body\b|\bre-derived\b", re.I)),
     ("model-fleet", re.compile(
         r"\bmodel produced\b|\bmatched first try\b|\battempt \d+\b|"
         r"\blow-confidence patch\b|\bgeneration errors\b", re.I)),
 )
+
+# Explicit METHOD= tokens are the record's own declaration of how the body was
+# produced. They outrank every inferred signal, including `iterations`: a
+# record that says METHOD=HAND-DERIVED is not a permuter match merely because a
+# permuter once ran on an earlier seed. The queue is the provenance index, so
+# the record gets to state its method in a form no prose heuristic can invert.
+_METHOD_TOKEN = re.compile(r"\bMETHOD\s*=\s*([A-Za-z][A-Za-z0-9_-]*)", re.I)
+_METHOD_ALIASES = {
+    "UPSTREAM-HARVEST": "upstream-harvest",
+    "SHIM-SEGMENT": "shim-segment",
+    "SHIM-HEADER": "shim-header",
+    "TRANSPLANT": "transplant",
+    "TRANSPLANT-AUTO": "transplant",
+    "TWIN-PORT": "twin-port",
+    "PERMUTER": "permuter",
+    "HAND-DERIVED": "hand-derived",
+    "HAND-AUTHORED": "hand-derived",
+    "CLAUDE-MANUAL": "claude-manual",
+    "MODEL-FLEET": "model-fleet",
+}
+
+
+def explicit_sources(note: str) -> set[str]:
+    """Sources named by an explicit METHOD= token in the note."""
+    if not note:
+        return set()
+    out = set()
+    for token in _METHOD_TOKEN.findall(note):
+        src = _METHOD_ALIASES.get(token.upper())
+        if src:
+            out.add(src)
+    return out
+
+
+# "no permuter", "permuter retired" and "PERMUTER_EXHAUSTED" say the search did
+# NOT produce this match. Matching the bare word counted those as permuter
+# evidence, which is the exact inversion of the note. Strip the negated phrase
+# before the permuter pattern sees it; a positive mention elsewhere still
+# counts. The same applies to a model attempt that produced nothing.
+_PERMUTER_NEGATED = re.compile(
+    r"\b(?:no|without|not(?:\s+the)?|never)\s+(?:further\s+)?permuter\b|"
+    r"\bpermuter\b[^.;|]{0,60}\b(?:retired|exhausted|failed|did not|"
+    r"never|no improvement)\b|"
+    r"\bPERMUTER_EXHAUSTED\b",
+    re.I)
+_MODEL_NEGATED = re.compile(
+    r"\bmodel produced no\b|\bno model body\b|\bno model candidate\b|"
+    r"\bmodel did not\b|\bmodel never\b",
+    re.I)
+
+
+def _strip_negated(note: str) -> str:
+    """Remove phrases that say a method did not produce this match."""
+    note = _PERMUTER_NEGATED.sub(" ", note)
+    return _MODEL_NEGATED.sub(" ", note)
+
+
+def classify_note(note: str) -> set[str]:
+    """Every source the note gives positive evidence for."""
+    if not note:
+        return set()
+    explicit = explicit_sources(note)
+    found = {src for src, rx in _PATTERNS
+             if rx.search(_strip_negated(note))}
+    # An explicit hand or twin declaration is the record's answer to "how did
+    # this body get here". A permuter that ran earlier is history, not a
+    # contributor to the final match, so do not let it back in.
+    if explicit & {"hand-derived", "twin-port"}:
+        found.discard("permuter")
+    return explicit | found
+
 
 # A note that is ONLY a build proof carries no method information at all. It is
 # what scheduler.py writes when a landing succeeds, and it overwrote whatever
@@ -177,13 +302,6 @@ _PROOF_ONLY = re.compile(
     r"^\s*build/\S+\.BIN sha1=[0-9a-f]{40} verified[^|]*$", re.I)
 _VERIFY_ONLY = re.compile(
     r"^\s*(already present in src/|verified \d+/\d+ checksum)", re.I)
-
-
-def classify_note(note: str) -> set[str]:
-    """Every source the note gives positive evidence for."""
-    if not note:
-        return set()
-    return {src for src, rx in _PATTERNS if rx.search(note)}
 
 
 def note_is_proof_only(note: str) -> bool:
@@ -220,8 +338,11 @@ def classify_fields(rec: dict) -> set[str]:
     """Structural evidence that does not depend on anyone writing prose.
 
     `iterations` is only ever set by the permuter loop, so a positive count is
-    hard evidence the search ran on this function regardless of what the note
-    says or whether it was later overwritten.
+    hard evidence the search RAN on this function regardless of what the note
+    says or whether it was later overwritten. It is not evidence the search
+    produced the final match: a seed can be tried, abandoned, and the body
+    then derived from assembly by hand. attribute() therefore lets an explicit
+    METHOD= declaration suppress this contributor.
     """
     out = set()
     try:
@@ -235,11 +356,13 @@ def classify_fields(rec: dict) -> set[str]:
 # ------------------------------------------------------------------ git layer
 
 def git_introduced(fn: str, timeout: int = 20) -> tuple[str, str]:
-    """(commit subject, author) for the commit that introduced this body.
+    """(commit subject, author) for the last commit that touched `fn(`.
 
     Pickaxe on the function NAME with -S, which finds commits that changed the
-    number of occurrences of the string -- i.e. the one that added the
-    definition. Falls back to ("", "") rather than raising: git being slow or
+    number of occurrences of the string. That is NOT the same as the commit
+    that introduced the definition: adding a call site changes the count too,
+    which is why `classify_commit` refuses a subject that does not name the
+    function. Falls back to ("", "") rather than raising: git being slow or
     unavailable must degrade this report, not break it.
     """
     if not re.fullmatch(r"[A-Za-z_]\w*", fn or ""):
@@ -266,15 +389,36 @@ def git_introduced(fn: str, timeout: int = 20) -> tuple[str, str]:
 
 
 _COMMIT_PATTERNS = (
-    ("shim-segment", re.compile(r"\bshim\w*\b|\bsegment\b|\bsplat\b", re.I)),
-    ("shim-header", re.compile(r"\bharvest\w*\b|\bshared header\b", re.I)),
+    ("shim-segment", re.compile(r"\bsegment\w*\b|\bsplat\b|\.bss\b", re.I)),
+    ("shim-header", re.compile(r"\bshim\w*\b|\bshared header\b", re.I)),
+    # `harvest` was mapped to shim-header. A commit that says it harvested an
+    # upstream body is not a header shim; it is an upstream harvest, and that
+    # label outranks every other source.
+    ("upstream-harvest", re.compile(r"\bharvest\w*\b|\bupstream\b", re.I)),
     ("permuter", re.compile(r"\bpermuter\b", re.I)),
     ("twin-port", re.compile(r"\btwin\b|\bport\w*\b|\bmirror\w*\b", re.I)),
 )
 
 
-def classify_commit(subject: str) -> set[str]:
-    if not subject:
+def classify_commit(subject: str, function: str = "") -> set[str]:
+    """Method evidence from a commit subject, scoped to one function.
+
+    A batch commit describes several landings in one subject. Applying a
+    method word from that subject to every function the commit introduced
+    credits work the subject never named: commit 5d62e0120 says one function
+    "stays one instruction off until the permuter closes it", and that clause
+    was being read as permuter evidence for the nine donor ports that landed
+    alongside it. Only a subject that names the function can speak for it.
+
+    The pickaxe behind `git_introduced` is also weaker than its docstring
+    claimed: `-S"fn("` finds the commit that changed the COUNT of `fn(`, which
+    includes commits that merely added a call. Commit b6b9b76e5 ("harvest 3
+    upstream bodies") changed `func_us_801B9ACC(` only because it called that
+    function, so its subject says nothing about how 801B9ACC's body arrived.
+    Requiring the subject to name the function is what keeps that call-site
+    commit from speaking for it.
+    """
+    if not subject or not function or function not in subject:
         return set()
     return {src for src, rx in _COMMIT_PATTERNS if rx.search(subject)}
 
@@ -288,29 +432,70 @@ def attribute(rec: dict, subject: str = "", author: str = "") -> dict:
     is worth as much as a guess.
     """
     note = (rec.get("notes") or "").strip()
+    proof = (rec.get("proof") or "").strip()
     ev: list[str] = []
 
+    explicit = explicit_sources(note)
     from_note = classify_note(note)
     if from_note:
         ev.append(f"notes: {', '.join(sorted(from_note))}")
+
+    # The proof is written when the match lands and often states the method in
+    # the same words a note would, but every later report overwrites it. It is
+    # therefore weaker than the note and is read ONLY when the note yields no
+    # method evidence. A note that does state a method always wins, even if a
+    # stale proof disagrees. Real example recovered this way: the RNO0
+    # create_entity and e_collect proofs say "after copying verbatim body from
+    # src/st/create_entity.h into src/st/rno0/create_entity.c".
+    from_proof: set[str] = set()
+    if proof and not explicit and not from_note:
+        explicit = explicit_sources(proof)
+        from_proof = classify_note(proof)
+        if from_proof:
+            ev.append(f"proof: {', '.join(sorted(from_proof))}")
+
     from_fields = classify_fields(rec)
+    # A record that declares its method has already answered the structural
+    # question. A leftover iteration count means a seed was tried, not that it
+    # produced the body that matched. The same applies when the note or proof
+    # positively identifies a hand method and makes no permuter claim: the count
+    # is history, and the declaration is the direct statement.
+    from_method = from_note | from_proof
+    if explicit or (from_method & {"hand-derived", "twin-port"}
+                    and "permuter" not in from_method):
+        from_fields.discard("permuter")
     if from_fields:
         ev.append(f"iterations={rec.get('iterations')}")
     from_claim = classify_claim(str(rec.get("claimed_by") or ""))
     if from_claim:
         ev.append(f"claimed_by={rec.get('claimed_by')}")
-    from_commit = classify_commit(subject)
+    from_commit = classify_commit(subject, str(rec.get("function") or ""))
     if from_commit:
         ev.append(f"commit: {subject[:60]}")
 
-    contributors = from_note | from_fields | from_claim | from_commit
+    if explicit:
+        # The declaration is the whole evidence. The inferred sources above
+        # are audit detail that did not decide this verdict, and printing them
+        # beside a METHOD= token invites the reader to count them.
+        ev = [f"METHOD={', '.join(sorted(explicit))}"]
+        # Stale claims, batch commit subjects and abandoned attempts are
+        # history, not contributors to the final body.
+        contributors = set(explicit)
+    else:
+        contributors = (from_note | from_proof | from_fields | from_claim
+                        | from_commit)
     overwritten = note_is_proof_only(note)
 
     # Notes and structure decide; claimed_by and the commit only break ties,
     # because "a fleet worker held this record" does not mean a model wrote the
-    # body that finally matched.
-    strong = from_note | from_fields
-    pool = strong or from_commit or from_claim
+    # body that finally matched. An explicit METHOD= token decides outright:
+    # it is the record's own declaration, and no inferred signal may outvote
+    # it. A proof stands in for the note when the note carries no method.
+    strong = from_note | from_proof | from_fields
+    if explicit:
+        pool = explicit
+    else:
+        pool = strong or from_commit or from_claim
     primary = "unknown"
     for src in _PRECEDENCE:
         if src in pool:
@@ -449,6 +634,7 @@ def report(rows: list[dict], detail: bool = False) -> None:
         "transplant":   "transplant.py moved a twin body; NEEDS ANNOTATION",
         "twin-port":    "ported from a sibling overlay / RIC, by hand",
         "permuter":     "decomp-permuter search reached 0",
+        "hand-derived": "body derived from the target assembly by hand",
         "model-fleet":  "an OpenCode or llama worker wrote it",
         "claude-manual": "written or repaired by hand",
         "unknown":      "evidence insufficient; NOT a guess",
@@ -531,6 +717,33 @@ def self_test() -> int:
         ("Matched via permuter seed promotion 735->160->0.", "permuter"),
         ("Matched via double seed promotion 220->70->0 in 31 iterations.",
          "permuter"),
+        ("Hand-derived from asm/us/boss/bo7/nonmatchings/unk_14CE0/"
+         "func_us_80194D3C.s against the byte oracle.", "hand-derived"),
+        ("Body derived from the target assembly; no donor body was close.",
+         "hand-derived"),
+        # The giant-bro and prim-helper shims state the method as "Body at
+        # <header> ... via the giant-bro shim". Neither phrase was recognised,
+        # so fixing the batch-commit over-attribution turned seven records that
+        # said how they were made into `unknown`.
+        ("Body at src/st/giantbro_helpers.h:35 (static func_801CD78C) via the "
+         "giant-bro shim (#67). No stub remains.", "shim-header"),
+        ("Body at src/st/prim_helpers.h:4, a shared implementation; "
+         "rno0/e_armor_lord_guardian.c calls it.", "shim-header"),
+        # The BO6 RIC twins state the donor as "adapting ... from <file>.c".
+        ("Matched by adapting the reduced BO6 state machine from "
+         "src/ric/pl_steps.c:RicStepCrouch.", "twin-port"),
+        ("Matched from src/ric/pl_subweapon_cross.c:"
+         "RicEntitySubwpnCrashCross with BO6 differences preserved.",
+         "twin-port"),
+        ("Matched by adapting src/ric/pl_subweapon_holywater.c:"
+         "RicEntitySubwpnHolyWaterBreakGlass to the BO6 overlay.",
+         "twin-port"),
+        # StepTowards and PrimDecreaseBrightness name a header as the body's
+        # home without saying "verbatim copy" or "Body at".
+        ("Removed `static` from header body; body otherwise verbatim.",
+         "shim-header"),
+        ("prim_helpers.h has two bodies (Primitive* and Primitive2*). "
+         "Confirmed the correct variant against the target .s.", "shim-header"),
     ]
     for note, want in cases:
         got = attribute({"notes": note, "function": "f"})["primary"]
@@ -556,9 +769,86 @@ def self_test() -> int:
     ck("iterations=4210" in " ".join(r3["evidence"]),
        "and the evidence says so, so the call can be checked")
 
-    print("\noverwritten notes are detected, not silently counted as blank")
+    print("\nnegated permuter prose is not permuter evidence")
+    r8 = attribute({"notes": "Hand-derived from the retail assembly. "
+                             "The permuter was retired with no improvement.",
+                    "iterations": 4, "function": "f"})
+    ck(r8["primary"] == "hand-derived",
+       "a note that says the permuter did not close it stays hand-derived")
+    ck("permuter" not in r8["contributors"],
+       "and the retired search is not listed as a contributor")
+    r9 = attribute({"notes": "Permuter retired at score 40; the body was then "
+                             "written by hand from the assembly.",
+                    "function": "f"})
+    ck("permuter" not in r9["contributors"],
+       "a retired permuter does not count even without an explicit METHOD")
+
+    print("\nexplicit METHOD= tokens outrank inferred structure")
+    r10 = attribute({"notes": "METHOD=HAND-DERIVED. Derived from the retail "
+                              "assembly; a permuter seed was tried first.",
+                     "iterations": 4, "function": "f"})
+    ck(r10["primary"] == "hand-derived",
+       "a declared method beats an iteration count left by an earlier seed")
+    ck("permuter" not in r10["contributors"],
+       "and the earlier seed is history, not a contributor to the match")
+
+    print("\nbatch commit subjects speak only for the functions they name")
+    subj = ("BO7: adopt Breakable and Debris conversions; func_us_80195C50 body "
+            "stays one instruction off until the permuter closes it")
+    ck(classify_commit(subj, "EntityBreakable") == set(),
+       "a permuter clause about another function does not reach this one")
+    ck("permuter" in classify_commit(subj, "func_us_80195C50"),
+       "but the function the clause names still gets the evidence")
+    r11 = attribute({"notes": "", "function": "EntityBreakable"},
+                    subj, "someone")
+    ck("permuter" not in r11["contributors"],
+       "and the false contributor does not survive into the verdict")
+    # The commit table mapped `harvest` to shim-header and `shim` to
+    # shim-segment. Both are the wrong family: a harvest commit is an upstream
+    # harvest, and a shim commit that names a header is a header shim.
+    ck("upstream-harvest" in classify_commit(
+        "bo6: harvest func_us_801B9144 from upstream us_39144.c",
+        "func_us_801B9144"),
+       "a harvest commit is upstream-harvest, not a header shim")
+    ck("shim-header" in classify_commit(
+        "ST/RNO0: shim giantbro_helpers_2, func_801CD91C matched",
+        "func_801CD91C"),
+       "a shim commit names the header shim, not the segment work")
+
+    print("\nproofs are read when the note has no method")
     proof = ("build/us/BO6.BIN sha1=fe067af9b7adca08dc99b108129a0f45a7ad45cd "
              "verified against config/check.us.sha")
+    # Real RNO0 proof text. The note is empty, so the proof is the only place
+    # the record states how the body arrived.
+    rno0 = ("verify_build us -> 77/77 OK after copying verbatim body from "
+            "src/st/create_entity.h into src/st/rno0/create_entity.c "
+            "[scheduler-verified: 77/77 artifacts byte-exact]")
+    r12 = attribute({"notes": "", "proof": rno0,
+                     "function": "CreateEntityFromLayout"})
+    ck(r12["primary"] == "shim-header",
+       "a proof that names the shared header attributes the record")
+    ck("proof:" in " ".join(r12["evidence"]),
+       "and the evidence says the proof decided, not the note")
+    r13 = attribute({"notes": "Matched via permuter seed promotion 735->160->0.",
+                     "proof": rno0, "function": "f"})
+    ck(r13["primary"] == "permuter",
+       "a note that states a method is never overruled by the proof")
+    ck("shim-header" not in r13["contributors"],
+       "and the stale proof is not counted as a contributor")
+    r14 = attribute({"notes": "", "proof": "METHOD=TWIN-PORT from "
+                                            "src/ric/pl_steps.c.",
+                     "function": "f"})
+    ck(r14["primary"] == "twin-port",
+       "an explicit METHOD= token in the proof is still a declaration")
+    r15 = attribute({"notes": "", "proof": "Hand-derived from the assembly.",
+                     "iterations": 4, "function": "f"})
+    ck(r15["primary"] == "hand-derived" and "permuter" not in r15["contributors"],
+       "a hand-method proof suppresses a leftover iteration count")
+    r16 = attribute({"notes": "", "proof": proof, "function": "f"})
+    ck(r16["primary"] == "unknown",
+       "a proof that is only a build receipt is not evidence")
+
+    print("\noverwritten notes are detected, not silently counted as blank")
     ck(note_is_proof_only(proof),
        "a build receipt is recognised as carrying no method information")
     ck(not note_is_proof_only("Verbatim copy from st_common.h:426-430."),
