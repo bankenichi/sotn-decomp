@@ -1,56 +1,25 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rnz1.h"
 
-/* Compile-shaping declarations retained from the score-zero
-   receipt after destination-scope filtering. */
-#define PAL_SPIKES_DUST 353
-extern EInit g_EInitParticle;
+/* The retail data segment owns anim_dust for this overlay, so the shared
+   header must not emit its own copy. */
+#define SPIKES_ANIM_DUST_EXTERN
 extern AnimateEntityFrame anim_dust[7];
 
-void EntitySpikesDust(Entity* self) {
-    s16 angle;
+/* The orientation lookup table also lives in the retail data segment at
+   D_us_801810A0. A local copy would add 12 bytes to this object's rodata and
+   shift every function in the overlay, so alias the retail symbol instead. */
+#define SPIKES_PARTS_PARAMS_EXTERN
+extern u8 D_us_801810A0[][3];
+#define parts_params D_us_801810A0
 
-    if (!self->step) {
-        InitializeEntity(g_EInitParticle);
-        self->zPriority = 160;
-        self->animSet = 8;
-        self->animCurFrame = 1;
-        self->palette = PAL_FLAG(PAL_SPIKES_DUST);
-        angle = GetAngleBetweenEntitiesShifted(self, &PLAYER);
-        SetEntityVelocityFromAngle(angle, 40);
-        return;
-    }
-    MoveEntity();
-    if (!AnimateEntity(anim_dust, self)) {
-        DestroyEntity(self);
-    }
-}
+#define PAL_SPIKES_DUST 353
+#define HAS_ORIENTATIONS
+#define SPIKES_PARTS_FRAME 14
+#define SPIKES_TILE_WIDTH 16
+/* NZ1 spikes are cut damage and carry the extra unresistable bit. */
+#define SPIKES_ELEMENT ELEMENT_CUT | ELEMENT_UNK_10 | ELEMENT_UNK_1
+#define DAMAGE_ENT_ON_SPAWN
+#define STAGE_IS_NZ1
 
-
-INCLUDE_ASM("st/rnz1/nonmatchings/e_spikes", EntitySpikesParts);
-
-INCLUDE_ASM("st/rnz1/nonmatchings/e_spikes", SpikesBreak);
-
-/* Declarations injected by the worker: used by the candidate
-   below and absent from this file. Copied verbatim from the
-   tree, same overlay or a shared header, never another
-   overlay's. */
-extern Tilemap g_Tilemap;
-extern Entity* g_CurrentEntity;
-
-void SpikesApplyDamage(u32 tileIdx) {
-    Entity* spikesDamage;
-    s16 tilePosX, tilePosY;
-    tilePosX = ((tileIdx % 16) * 16) + 8;
-    tilePosY = ((tileIdx / 16) * 16) + 8;
-    tilePosX -= g_Tilemap.scrollX.i.hi;
-    tilePosY -= g_Tilemap.scrollY.i.hi;
-    spikesDamage = &g_CurrentEntity[1];
-    spikesDamage->posX.i.hi = tilePosX;
-    spikesDamage->posY.i.hi = tilePosY;
-}
-
-
-INCLUDE_ASM("st/rnz1/nonmatchings/e_spikes", EntitySpikes);
-
-INCLUDE_ASM("st/rnz1/nonmatchings/e_spikes", EntitySpikesDamage);
+#include "../e_spikes.h"

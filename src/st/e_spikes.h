@@ -44,10 +44,22 @@ extern EInit g_EInitEnvironment;
 extern EInit g_EInitSpawner;
 extern EInit g_EInitInteractable;
 
+/* Some stages keep anim_dust in their retail data segment and reach it by
+   name. Those translation units define SPIKES_ANIM_DUST_EXTERN and declare
+   the symbol themselves, so the header must not emit a second copy that
+   would grow the overlay. */
+#ifndef SPIKES_ANIM_DUST_EXTERN
 static AnimateEntityFrame anim_dust[] = {
     {2, 1}, {2, 2}, {2, 3}, {2, 4}, {2, 5}, {4, 6}, POSE_END};
+#endif
 #ifdef HAS_ORIENTATIONS
+/* Some overlays keep this table in their retail data segment and reach it by
+   name. Emitting a local copy would add its size to the object's rodata and
+   shift every function in the overlay, so those translation units define
+   SPIKES_PARTS_PARAMS_EXTERN and alias the symbol themselves. */
+#ifndef SPIKES_PARTS_PARAMS_EXTERN
 static u8 parts_params[][3] = {{5, 4, 6}, {1, 0, 2}, {9, 8, 10}};
+#endif
 #endif
 
 void EntitySpikesDust(Entity* self) {
@@ -123,7 +135,14 @@ void EntitySpikesParts(Entity* self) {
             self->velocityY -= FIX(2.5);
         }
 #else
+/* RNO2 keeps the simple parameter layout but still starts the parts entity
+   moving downward, so it selects the floor push without the orientation
+   branches. */
+#ifdef SPIKES_FLOOR_DROP
+        self->velocityY -= FIX(2.5);
+#else
         self->velocityY += FIX(0.75);
+#endif
 #endif
         self->velocityX += ((Random() & 3) << 13) - FIX(0.1875);
         self->velocityY += ((Random() & 3) << 13) - FIX(0.1875);

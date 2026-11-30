@@ -1,40 +1,22 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno2.h"
 
-/* Compile-shaping declarations retained from the score-zero
-   receipt after destination-scope filtering. */
-#define PAL_SPIKES_DUST 353
-extern EInit g_EInitParticle;
+/* The retail data segment owns anim_dust for this overlay, so the shared
+   header must not emit its own copy. */
+#define SPIKES_ANIM_DUST_EXTERN
 extern AnimateEntityFrame anim_dust[7];
 
-void EntitySpikesDust(Entity* self) {
-    s16 angle;
+/* RNO2's parts entity initialises from a raw overlay data symbol rather than
+   the named g_EInitEnvironment the shared header uses. */
+#define g_EInitEnvironment D_us_801808BC
 
-    if (!self->step) {
-        InitializeEntity(g_EInitParticle);
-        self->zPriority = 160;
-        self->animSet = 8;
-        self->animCurFrame = 1;
-        self->palette = PAL_FLAG(PAL_SPIKES_DUST);
-        angle = GetAngleBetweenEntitiesShifted(self, &PLAYER);
-        SetEntityVelocityFromAngle(angle, 40);
-        return;
-    }
-    MoveEntity();
-    if (!AnimateEntity(anim_dust, self)) {
-        DestroyEntity(self);
-    }
-}
+#define PAL_SPIKES_DUST 353
+#define SPIKES_FLOOR_DROP
+#define SPIKES_TILE_WIDTH 96
+#define DAMAGE_ENT_ON_HIT
+#define DAMAGE_ENT_START g_Entities[160]
+#define DAMAGE_ENT_END g_Entities[192]
 
-
-INCLUDE_ASM("st/rno2/nonmatchings/e_spikes", EntitySpikesParts);
-
-INCLUDE_ASM("st/rno2/nonmatchings/e_spikes", SpikesBreak);
-
-INCLUDE_ASM("st/rno2/nonmatchings/e_spikes", SpikesApplyDamage);
-
-INCLUDE_ASM("st/rno2/nonmatchings/e_spikes", EntitySpikes);
-
-INCLUDE_ASM("st/rno2/nonmatchings/e_spikes", EntitySpikesDamage);
+#include "../e_spikes.h"
 
 INCLUDE_RODATA("st/rno2/nonmatchings/e_spikes", D_us_801B1C4C);

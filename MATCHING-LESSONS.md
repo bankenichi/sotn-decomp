@@ -1779,3 +1779,43 @@ Two process notes from the same record:
 - Add the explanatory comment after the match is proven, not before. Comments
   cannot move codegen, so there is no reason to leave the odd-looking line
   unexplained in the landed source.
+
+## 34. A static header table shifts every function in the overlay
+
+Shimming `src/st/rnz1/e_spikes.c` from the shared `src/st/e_spikes.h` produced
+a build that compiled and linked but was wrong by exactly twelve bytes: every
+function from the first one onward sat 0xC higher than retail, and every
+branch, `jal` and `lui`/`addiu` pair differed by that constant. The first
+per-symbol `asm_diff` blamed `EntitySpikesDamage`, whose element mask was also
+wrong, which made the size change look like a code-generation problem in the
+wrong function.
+
+The twelve bytes were the header's `static u8 parts_params[][3]` table. A
+`static` definition in a header is emitted once per translation unit, into that
+object's `.rodata`, and this overlay's link order places the object's rodata
+before its text. Retail keeps the same twelve bytes at `D_us_801810A0` in a
+separate data segment, so the local copy is both redundant and
+layout-changing. `nm -S build/us/strnz1.elf` made it obvious once asked:
+
+    80180db4 0000000c t parts_params      <- new local copy
+    801810ac 0000000c T D_us_801810A0     <- retail table, also shifted
+
+The fix is to guard the definition and alias the retail symbol:
+
+    #define SPIKES_PARTS_PARAMS_EXTERN
+    extern u8 D_us_801810A0[][3];
+    #define parts_params D_us_801810A0
+
+Three habits follow.
+
+- When every symbol in an overlay is off by the same constant, suspect a data
+  emission in the object, not an instruction-selection difference. Compare
+  function start addresses with `nm -S` before reading any diff.
+- `diff.py` infers a function's end from the next symbol in the map. Once an
+  earlier function changes size, the diff runs into the following function and
+  reports its instructions as the current function's. Bound every comparison
+  explicitly, and treat a mismatch whose address is past the function's known
+  end as a different function.
+- A header shared by several overlays cannot assume its static data belongs to
+  the translation unit. If the retail overlay names the table in its data
+  segment, the header needs a guard for that case.
