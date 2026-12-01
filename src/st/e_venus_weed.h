@@ -198,6 +198,50 @@ typedef enum VenusWeedTendrilAttack_Substep {
 };
 
 // clang-format off
+#if defined(VENUS_WEED_DATA_EXTERN)
+/* Some overlays still keep these tables in an asm data segment. Emitting the
+   header's copies adds their size to the object's .data, which the linker
+   places ahead of the overlay's text, shifting every function by that amount.
+   Alias the retail symbols instead. The retail D_us_80182534 block packs the
+   hitbox data at +0x00, the indices at +0x10 and the spike times at +0x28. */
+extern u8 D_us_801823EC[];
+extern u8 D_us_801823FC[];
+extern u8 D_us_80182404[];
+extern u8 D_us_8018241C[];
+extern u8 D_us_80182428[];
+extern u8 D_us_80182430[];
+extern u8 D_us_8018244C[];
+extern u8 D_us_80182458[];
+extern u8 D_us_80182468[];
+extern u8 D_us_80182480[];
+extern u8 D_us_8018249C[];
+extern u8 D_us_801824E0[];
+extern u8 D_us_80182500[];
+extern u8 D_us_8018250C[];
+extern u8 D_us_80182518[];
+extern u8 D_us_80182522[];
+extern u8 D_us_80182534[];
+
+#define PhysicsSensors D_us_801823EC
+#define WalkSensors_Tendril ((s16*)D_us_801823FC)
+#define AnimFrames_Reveal D_us_80182404
+#define AnimFrames_FlowerAttackSpikesCharge D_us_8018241C
+#define AnimFrames_FlowerAttackSpikesLaunch D_us_80182428
+#define AnimFrames_FlowerAttackSpikesReset D_us_80182430
+#define AnimFrames_FlowerPulse D_us_8018244C
+#define AnimFrames_FlowerAttackDartsCharge D_us_80182458
+#define AnimFrames_FlowerAttackDartsLaunch D_us_80182468
+#define D_pspeu_09258EA0 D_us_80182480
+#define AnimFrames_TendrilAttackCharge D_us_8018249C
+#define AnimFrames_TendrilAttackLaunch D_us_801824E0
+#define AnimFrames_TendrilBounce D_us_80182500
+#define AnimFrames_ThornweedDisguise D_us_8018250C
+#define AnimFrames_ThornweedQuickWiggle D_us_80182518
+#define AnimFrames_Unused (D_us_80182522 + 2)
+#define HitboxData_Tendril ((s8*)D_us_80182534)
+#define HitboxIndices_Tendril (D_us_80182534 + 0x10)
+#define TendrilSpikeStartTimeOffset ((s16*)(D_us_80182534 + 0x28))
+#else
 static u8 PhysicsSensors[] = {
     0x00, 0x00, 0x01, 0x00, 0x00, 0x00, 0x04, 0x00, 0x02, 0x00, 0xFC, 0xFF, 0xFC, 0xFF, 0x00, 0x00
 };
@@ -280,6 +324,7 @@ static u8 HitboxIndices_Tendril[] = {
 static s16 TendrilSpikeStartTimeOffset[] = {
     0x0000, 0x0010, 0x0024, 0x001C, 0x001C, 0x0024, 0x0010, 0x0000
 };
+#endif
 
 // Note: This is the last file in CHI. This could be a split issue.
 #if defined(STAGE_IS_CHI)
@@ -1031,8 +1076,9 @@ void EntityVenusWeedFlower(Entity* self) {
         if (!(self->palette & PAL_UNK_FLAG)) {
             self->palette += self->ext.venusWeedFlower.clutOffset >> 4;
             self->ext.venusWeedFlower.clutOffset &= 0xF;
-            if (self->palette > 0x24f) {
-                self->palette = 0x24f;
+            // Clamp to the last plant palette entry; RNO3 is 0x24F, RNO4 0x243.
+            if (self->palette > PLANT_CLUT - 1) {
+                self->palette = PLANT_CLUT - 1;
             }
         }
     }
