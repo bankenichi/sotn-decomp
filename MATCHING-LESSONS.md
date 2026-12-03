@@ -1819,3 +1819,34 @@ Three habits follow.
 - A header shared by several overlays cannot assume its static data belongs to
   the translation unit. If the retail overlay names the table in its data
   segment, the header needs a guard for that case.
+
+The same failure has a second form that does not look like data at all. Shimmed
+`src/boss/rbo6/prim_helpers.c` from `src/st/prim_helpers.h` with two functions
+whose bodies were already correct, and the overlay was again uniformly wrong,
+this time by 8: retail `prim_helpers` text starts at `0x801B0538` and ours at
+`0x801B0540`, and `PrimDecreaseBrightness` was instruction-identical to retail
+apart from the shift. The 8 bytes were a local initializer,
+`SVECTOR rot = {0, 0, 0};` inside `UnkPrimHelper`. Retail does not build that
+vector on the stack; it loads 8 zero bytes from `D_us_8019D0AC`, a constant
+`unk_30D68`'s rodata blob already owns. The literal made the compiler emit a
+second copy into `prim_helpers`' own `.rodata`, and this overlay's link order
+places rodata before text, so everything after it moved.
+
+A literal initializer in a shared body carries exactly the same risk as a named
+static table, and the same guard shape fixes it:
+
+    #ifndef PRIM_HELPER_ROT_INIT
+    #define PRIM_HELPER_ROT_INIT {0, 0, 0}
+    #endif
+
+    extern SVECTOR D_us_8019D0AC;
+    #define PRIM_HELPER_ROT_INIT D_us_8019D0AC
+
+The general rule is narrower than "do not use literals". A constant costs the
+overlay nothing when retail also had to materialise it locally, which is the
+common case and why most shims land unchanged. It costs 8 or 12 bytes of shift
+when retail folded the same value into a neighbouring translation unit, and the
+only way to know which happened is to check the retail instruction that loads
+it: a `lui`/`addiu` pair naming a symbol means the constant is shared and the
+header must alias it, while a `%hi`/`%lo` of the function's own rodata or a
+stack store means a local copy is correct.

@@ -58,7 +58,17 @@ ROOTS = ("src/st", "src/boss", "src/servant")
 _INCLUDE = re.compile(r'#\s*include\s+"(?:\.\./)?([A-Za-z_]\w*)\.h"')
 _ASM = re.compile(r"\bINCLUDE_ASM\b")
 _ASM_FN = re.compile(r'INCLUDE_ASM\("[^"]*",\s*([A-Za-z_]\w*)')
-# Anything the compiler would emit into .data / .bss from the header itself.
+# Anything the compiler would emit into .data / .bss / .rodata from the header.
+#
+# This deliberately matches local aggregate initializers such as
+# `SVECTOR rot = {0, 0, 0};` as well as file-scope tables. An earlier reading
+# treated those as a false positive because the variable itself lives on the
+# stack, but the initializer values still become an emitted constant: RBO6's
+# prim_helpers shim gained 8 bytes of .rodata from exactly that line and every
+# text symbol in the overlay moved. Whether the constant is free depends on
+# whether retail folded the same value into a neighbouring TU, which this
+# regex cannot know, so the flag is a prompt to check the retail load
+# instruction rather than a verdict.
 _STATIC_DATA = re.compile(
     r"^\s*(?:static\s+)?(?:const\s+)?[A-Za-z_]\w*[\w \*]*\s+\w+\s*"
     r"(?:\[[^\]]*\])*\s*=\s*[\{\"]", re.M)

@@ -1,6 +1,17 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include <game.h>
 
+/* Most overlays compile the zero rotation vector as a TU-local literal, and
+   the compiler emits its own 8-byte .rodata constant. A few retail builds
+   instead read that constant from a symbol owned by another TU in the same
+   overlay, which is visible because their UnkPrimHelper loads it through a
+   named address rather than a local literal pool. Emitting a second copy in
+   those overlays grows .rodata and shifts every later text symbol, so the
+   including TU may override the initializer with the retail symbol. */
+#ifndef PRIM_HELPER_ROT_INIT
+#define PRIM_HELPER_ROT_INIT {0, 0, 0}
+#endif
+
 void UnkPrimHelper(Primitive* prim) {
     SVECTOR sp10; // FAKE, not really an svector
     SVECTOR stackpad;
@@ -11,7 +22,7 @@ void UnkPrimHelper(Primitive* prim) {
     SVECTOR sp48;
     SVECTOR sp50;
     MATRIX m;
-    SVECTOR rot = {0, 0, 0};
+    SVECTOR rot = PRIM_HELPER_ROT_INIT;
     u8 temp_v1_2;
     u16 temp;
 
