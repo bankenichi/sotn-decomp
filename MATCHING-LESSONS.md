@@ -1850,3 +1850,54 @@ only way to know which happened is to check the retail instruction that loads
 it: a `lui`/`addiu` pair naming a symbol means the constant is shared and the
 header must alias it, while a `%hi`/`%lo` of the function's own rodata or a
 stack store means a local copy is correct.
+
+## 35. The retail data symbol may be the base of a split struct array
+
+Shimming `src/st/rnz1/e_medusa_head.c` reproduced lesson 34 exactly: the
+header's three static tables added 0x78 bytes, `EntityMedusaHeadSpawner` moved
+from `0x3AF90` to `0x3B008`, and its table reference moved from `0x80181F34` to
+`0x80181CA4`. RNZ1 has no `.data` subsegment for this translation unit at all;
+`config/splat.us.strnz1.yaml` lists only the generic `[0x1E68, data]` blob, and
+`asm/us/st/rnz1/data/1E68.data.s` is the live owner of the retail tables.
+
+What made this one look harder than the spike shim is that retail does not name
+the spawn parameters as an array. It references three separate symbols:
+
+    lw   $v0, %lo(D_us_80181F9C)   velocityX of entry 0
+    lhu  $a1, %lo(D_us_80181FA0)   posX of entry 0
+    lhu  $a1, %lo(D_us_80181FA2)   facingLeft of entry 0
+
+Those are the first entry's fields, split into their own symbols, and entry 1 is
+reached by adding `side * 8` to the base. The header's C indexes a single
+`MedusaHeadInitParams medusaHeadInitParams[]`, so aliasing the base alone
+reproduces the addressing:
+
+    #define MEDUSA_HEAD_DATA_EXTERN
+    #define medusaHeadSpawnerParams D_us_80181F34
+    #define anim_medusa_head        D_us_80181F94
+    #define medusaHeadInitParams    D_us_80181F9C
+
+Reproducing the split symbol names is not required, and inventing separate
+scalars for them would break the array indexing. The rule: alias the lowest
+address retail uses for the object and let the C field offsets do the work. A
+split symbol only needs its own alias when a function loads it directly instead
+of through a base plus index.
+
+The same TU then showed a second, unrelated difference. `asm_diff` with equal
+sizes is essential here: while the data shift was still present the diff was
+misaligned by 0x78 and reported the tail of `EntityMedusaHeadBlue` as a
+structural rewrite. Once the alias fixed the addresses, the only remaining
+change was two statements that RNZ1 executes after the forward stages' position
+and side logic:
+
+    self->posY.i.hi = (Random() & 0x7F) + 0x40;
+    side = Random() & 1;
+
+Both are guarded in the shared header, which keeps the other four overlays
+untouched. The important detail is what stays in front of them: the forward
+stages' `rand() & 3` branch still runs in RNZ1 even though its result is
+immediately overwritten, because `rand()` advances the RNG stream and the retail
+code therefore still calls it. A dead-store pass would delete the branch and
+change every later random value in the stage. Returning to the retail assembly
+for the branch shape, rather than trusting the C to look tidy, is the difference
+between a match and a checksum that fails in a different function.

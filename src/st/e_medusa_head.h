@@ -17,6 +17,12 @@ typedef struct {
 } MedusaHeadSpawnerParams;
 
 // clang-format off
+#if defined(MEDUSA_HEAD_DATA_EXTERN)
+// A stage whose retail data lives in another TU's blob aliases the retail
+// table instead of emitting a copy here. A local copy would insert its own
+// bytes and shift every later data, rodata and text symbol in the overlay.
+extern MedusaHeadSpawnerParams medusaHeadSpawnerParams[];
+#else
 static MedusaHeadSpawnerParams medusaHeadSpawnerParams[] = {
     {.yMax = 0x20, .yMin = 0x200, .spawnDelay = 0xC0, .spawnCount = 0x06, .yellowChance = 0x00, .zPriority = 0x00},
     {.yMax = 0x00, .yMin = 0x1B0, .spawnDelay = 0xC0, .spawnCount = 0x04, .yellowChance = 0x02, .zPriority = 0x00},
@@ -27,6 +33,7 @@ static MedusaHeadSpawnerParams medusaHeadSpawnerParams[] = {
     {.yMax = 0x00, .yMin = 0xF00, .spawnDelay = 0x50, .spawnCount = 0x10, .yellowChance = 0x10, .zPriority = 0x00},
     {.yMax = 0x00, .yMin = 0xF00, .spawnDelay = 0x50, .spawnCount = 0x10, .yellowChance = 0x10, .zPriority = 0x00},
 };
+#endif
 // clang-format on
 
 void EntityMedusaHeadSpawner(Entity* self) {
@@ -70,7 +77,11 @@ void EntityMedusaHeadSpawner(Entity* self) {
     }
 }
 
+#if defined(MEDUSA_HEAD_DATA_EXTERN)
+extern u8 anim_medusa_head[];
+#else
 static u8 anim_medusa_head[] = {8, 1, 8, 2, 0, 0};
+#endif
 
 typedef struct {
     s32 velocityX;
@@ -78,10 +89,14 @@ typedef struct {
     s16 facingLeft;
 } MedusaHeadInitParams;
 
+#if defined(MEDUSA_HEAD_DATA_EXTERN)
+extern MedusaHeadInitParams medusaHeadInitParams[];
+#else
 static MedusaHeadInitParams medusaHeadInitParams[] = {
     {.velocityX = FIX(1.125), .posX = -16, .facingLeft = 1},
     {.velocityX = FIX(-1.125), .posX = 272, .facingLeft = 0},
 };
+#endif
 
 void EntityMedusaHeadYellow(Entity* self) {
     self->params = 1;
@@ -120,6 +135,11 @@ void EntityMedusaHeadBlue(Entity* self) {
     }
 
     self->posY.i.hi = player->posY.i.hi - 0;
+#if defined(MEDUSA_HEAD_POSY_RANDOM)
+    // RNZ1 places the head at a random height inside the spawn band; the
+    // forward stages use the player's height directly.
+    self->posY.i.hi = (Random() & 0x7F) + 0x40;
+#endif
     side = 0;
     if (player->posX.i.hi < 0x50) {
         side = 1;
@@ -130,6 +150,12 @@ void EntityMedusaHeadBlue(Entity* self) {
             side = ((player->facingLeft + 1) & 1);
         }
     }
+#if defined(MEDUSA_HEAD_RANDOM_SIDE)
+    // RNZ1 discards the branch results and picks the mirrored side at random.
+    // The branch above still runs its rand() call, so it must stay written as
+    // a real statement rather than being folded away.
+    side = Random() & 1;
+#endif
     self->posX.i.hi = medusaHeadInitParams[side].posX;
     self->velocityX = medusaHeadInitParams[side].velocityX;
     self->facingLeft = medusaHeadInitParams[side].facingLeft;
