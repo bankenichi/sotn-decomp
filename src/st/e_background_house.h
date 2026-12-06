@@ -7,6 +7,44 @@ extern s32 E_ID(3D_BACKGROUND_HOUSE);
 
 extern EInit g_EInitInteractable;
 
+#ifndef BACKGROUND_HOUSE_ENTITY_ID
+#define BACKGROUND_HOUSE_ENTITY_ID E_ID(3D_BACKGROUND_HOUSE)
+#endif
+
+#ifndef BACKGROUND_HOUSE_GEOM_Y
+#define BACKGROUND_HOUSE_GEOM_Y 0xC0
+#endif
+
+// The Z angle the whole house is rotated by. NO2 and DRE use 0; RNO2 turns its
+// houses half a revolution (0x800 of 0x1000) so they face the other way.
+#ifndef BACKGROUND_HOUSE_ROT_Z
+#define BACKGROUND_HOUSE_ROT_Z 0
+#endif
+
+#if defined(BACKGROUND_HOUSE_DATA_EXTERN)
+// A stage whose retail tables live in a shared data blob aliases the retail
+// symbols instead of emitting its own. Emitting the vectors, the pointer table
+// and the index arrays here would append their bytes to .data and shift every
+// later data, rodata and text symbol in the overlay.
+// D_us_80180C48 labels the array of nineteen vertex pointers, not a pointer to
+// that array. Declaring it as a single pointer would load its first element and
+// then treat that vertex as the base of the table.
+extern SVECTOR* D_us_80180C48[];
+extern u8 D_us_80180C94[];
+extern u8 D_us_80180CA0[];
+extern u8 D_us_80180CA8[];
+extern s16 D_us_80180CD0[];
+extern s16 D_us_80180CEC[];
+#define vertices D_us_80180C48
+#define facadeIndices D_us_80180C94
+#define sideIndices D_us_80180CA0
+#define roofIndices D_us_80180CA8
+// The shared body is written against NO2's symbol names. RNO2's identical
+// logical tables sit eight bytes earlier in its own blob, so map the names to
+// the retail symbols rather than reproducing NO2's values.
+#define D_us_80180CD8 D_us_80180CD0
+#define D_us_80180CF4 D_us_80180CEC
+#else
 static SVECTOR v0 = {-0x3C, -0x9B, -0x78};
 static SVECTOR v1 = {0x3C, -0x9B, -0x78};
 static SVECTOR v2 = {-0x3C, 0x00, -0x78};
@@ -71,6 +109,7 @@ static s16 D_us_80180CF4[] = {
 };
 #endif
 // clang-format on
+#endif
 
 static Primitive* DrawFacade(Primitive* prim, u8* indices, u16* arg2) {
     s32 p0;
@@ -251,7 +290,7 @@ void Entity3DHouseSpawner(Entity* self) {
                 break;
             }
             CreateEntityFromCurrentEntity(
-                E_ID(3D_BACKGROUND_HOUSE), tempEntity);
+                BACKGROUND_HOUSE_ENTITY_ID, tempEntity);
             tempEntity->posX.i.hi = *ptr - g_Tilemap.scrollX.i.hi;
             ptr++;
             tempEntity->posY.i.hi = *ptr - g_Tilemap.scrollY.i.hi;
@@ -314,17 +353,17 @@ void Entity3DBackgroundHouse(Entity* self) {
         }
         prim = self->ext.bghouse.prim;
         SetGeomScreen(0x400);
-        SetGeomOffset(128, 192);
+        SetGeomOffset(128, BACKGROUND_HOUSE_GEOM_Y);
         // this is a 7-by-X array, so params picks a set of 7 values
         modelData = D_us_80180CD8;
         // Params is 0 or 1. 0 if house is straight, 1 if rotated 90 degree.
         modelData += self->params * 7;
         rot.vx = 0;
         rot.vy = *modelData++;
-        rot.vz = 0;
+        rot.vz = BACKGROUND_HOUSE_ROT_Z;
         RotMatrix(&rot, &m);
         trans.vx = self->posX.i.hi - 0x80;
-        trans.vy = self->posY.i.hi - 0xC0;
+        trans.vy = self->posY.i.hi - BACKGROUND_HOUSE_GEOM_Y;
         trans.vz = *modelData++ + 0x400;
         TransMatrix(&m, &trans);
         SetRotMatrix(&m);

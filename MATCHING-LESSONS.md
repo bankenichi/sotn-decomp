@@ -1901,3 +1901,55 @@ code therefore still calls it. A dead-store pass would delete the branch and
 change every later random value in the stage. Returning to the retail assembly
 for the branch shape, rather than trusting the C to look tidy, is the difference
 between a match and a checksum that fails in a different function.
+
+## 36. An extern alias must copy the declaration's shape, not just its address
+
+RNO2's background house needed the same `..._DATA_EXTERN` treatment as RNZ1's
+medusa head. `config/splat.us.strno2.yaml` has no `.data, e_background_house`
+subsegment; the vertex pointers, index arrays and both tables live in the
+generic `[0xA64, data]` blob, so a bare include would append their bytes and
+shift every later data, rodata and text symbol in the overlay. The extern
+branch was written and the first build was still five bytes short.
+
+Two independent mistakes, and the first is the one worth remembering.
+
+`D_us_80180C48` labels the array of nineteen vertex pointers. I declared it as
+if it were one pointer:
+
+    extern SVECTOR* D_us_80180C48;       /* wrong: one indirection too few */
+
+Every use of `vertices` then loaded the array's first element and treated that
+vertex as the table base. The two codepaths look deceptively similar:
+
+    target:  lui s6,%hi(D_us_80180C48); addiu s6,s6,%lo(D_us_80180C48)
+             lw  a0,0(s6)
+    ours:    lui s2,0x8018; lw s2,0xc48(s2)
+             lw  a0,0(s2)
+
+Both end in `lw a0,0(...)`, so a quick read of the C suggests the same shape.
+They do not touch the same address: the target reads the array base, ours reads
+the first entry. The fix is to repeat the original declaration's indirection
+count:
+
+    extern SVECTOR* D_us_80180C48[];     /* array of vertex pointers */
+
+which decays to exactly the address retail's `la` produces. An alias has to
+mirror the shape of the object it replaces; matching the address alone is not
+the contract.
+
+The second difference was behavioural. RNO2 rotates the whole house by 0x800 in
+Z, half a turn in the PSX 12-bit angle units, where NO2 and DRE use 0. Retail
+emits `ori v0,zero,0x800` and `sh v0,0x24(sp)` between the `rot.vy` load and
+the `RotMatrix` call. In the C that is only a `rot.vz` assignment, so nothing
+about the shared body hints at the divergence; it is now the guarded
+`BACKGROUND_HOUSE_ROT_Z` parameter. RNO2 also passes 0x30 to `SetGeomOffset`
+and subtracts 0x30 from `posY` where the defaults use 0xC0
+(`BACKGROUND_HOUSE_GEOM_Y`), and its entity enum is `E3D_BACKGROUND_HOUSE`
+without the underscore `E_ID()` inserts (`BACKGROUND_HOUSE_ENTITY_ID`).
+
+The diagnostic worth keeping is the prologue. The target saved nine
+callee-saved registers, ours eight, and the target's `self` sat one register
+away from ours. A one-register prologue difference is usually a value-model
+difference, not a scheduling difference: here the wrong pointer type had
+removed one live value from the loop. Read the saved-register set before
+reading the diff body.
