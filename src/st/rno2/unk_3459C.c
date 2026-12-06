@@ -76,6 +76,16 @@ INCLUDE_RODATA("st/rno2/nonmatchings/unk_3459C", D_us_801B1C90);
 
 #include "../e_prisoner.h"
 
-INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", func_us_801B5EE4);
-
-INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", EntitySealedDoor);
+/*
+ * RNO2's sealed door is the NO2 variant: three primitives, PlaySfxVolPan, and
+ * no jewel message box. Its UV and tile tables are the tail of the generic
+ * data blob at 0x80180EB8, so SEALED_DOOR_DATA_EXTERN aliases the D58 labels
+ * instead of emitting copies. The alternate-door CLUT is 0x200 here where NO2
+ * uses 0x21B.
+ *
+ * The helper and the body must stay in this order: retail places them at
+ * 0x801B5EE4 and 0x801B5F5C, back to back after EntityPrisoner.
+ */
+#define SEALED_DOOR_DATA_EXTERN
+#define SEALED_DOOR_ALT_CLUT 0x200
+#include "../e_sealed_door_no2.h"

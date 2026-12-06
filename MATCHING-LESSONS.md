@@ -2003,3 +2003,98 @@ Two rules follow. A table that matches retail's values can still land at the
 wrong address, and the symbol table, not the function diff, is what shows it. A
 shared body that compiles in one consumer can be structurally invalid in another
 even when the bytes around it look right.
+
+## 38. A body moved between overlays loses the declarations it inherited
+
+RNO2's sealed door is the NO2 variant, not the blue-door body that NO0, NZ0,
+DAI and RNZ0 share. Retail says so plainly: three primitives instead of five,
+`PlaySfxVolPan` instead of `PlaySfx`, `tpage` 0x1F, CLUT 0x198, six UV rows and
+four tile rows, and no jewel-of-open message box. Diffing the 869 retail
+instructions against the green NO2 overlay produced six rows: five `%lo`
+addresses and one immediate, `li v0,0x21B` against `li v0,0x200`. So the body
+could move as it stood, and only the alternate-door CLUT needed to be a
+parameter.
+
+The move follows the pattern this tree keeps reusing. The body and its helper
+go into `src/st/e_sealed_door_no2.h`; `src/st/no2/e_sealed_door.c` becomes an
+include with `SEALED_DOOR_CLUT 0x198`; `src/st/rno2/unk_3459C.c` includes the
+same header with `SEALED_DOOR_DATA_EXTERN` and `SEALED_DOOR_ALT_CLUT 0x200`.
+NO2 stayed green through every iteration, which is the cross-check that the
+extraction itself changed nothing.
+
+Two traps, and the first is not in the body at all.
+
+An overlay header supplies declarations that the body uses and never mentions.
+`src/st/no2/e_sealed_door.c` opened with `#include "no2.h"`, and that is where
+`g_EInitCommon` came from. The shared header did not declare it, RNO2's include
+chain does not either, and `cc1-psx-26` at `-w` compiled the undeclared name as
+zero with no diagnostic, the trap `docs/STYLE.md` warns about. Retail emits
+
+    lui   a0,0x8018
+    addiu a0,a0,0x874          /* NO2 */
+    addiu a0,a0,0x8A4          /* RNO2 */
+
+and the build emitted `move a0,zero`, two instructions and eight bytes short,
+with `InitializeEntity` receiving a null init table. The body was 0xD8C against
+0xD94. `asm_diff` does not name the cause; what localized it was the built
+symbol table, where `EntitySealedDoor` was eight bytes short while
+`SealedDoorIsNearPlayer` sat correctly at `0x801B5EE4`. The fix is one line:
+
+    extern EInit g_EInitCommon;
+
+A body lifted out of a translation unit has to carry every declaration it used
+to inherit. The only way to find the ones that were missed is to compare the
+built size against the retail range before trusting an instruction diff.
+
+The second trap refines lesson 36. The two tables live in the D58 blob, so the
+header aliases them instead of defining them. The first alias was wrong in a
+way that still compiled to the correct size:
+
+    extern u8 D_us_80180EB8[];
+    #define g_eBlueDoorUV ((u8(*)[8])D_us_80180EB8)
+
+A cast to a pointer-to-array is not the same expression as an array. Inside
+each loop GCC folded the row offset into a freshly materialized base instead of
+reusing one base with a displacement, and the second loop then materialized its
+own base, `0xEF0`, rather than reusing `a2` with an eight-byte displacement:
+
+    cast:   lui   t0,0x8018
+            addiu t0,t0,0xEE8
+            sll   a2,a0,0x4
+            addu  a0,a2,t0
+            lhu   a0,0(a0)
+            ...
+            lui   t0,0x8018
+            addiu t0,t0,0xEF0
+            ...
+            lhu   a0,0(a0)
+
+    array:  lui   v1,0x8018
+            addiu v1,v1,0xEE8
+            sll   v0,a0,0x4
+            addu  a2,v0,v1
+            lhu   a0,0(a2)
+            ...
+            lhu   a0,8(a2)
+
+Declaring the arrays with their full type
+
+    extern u8  D_us_80180EB8[][8];
+    extern s16 D_us_80180EE8[][8];
+
+restores base-plus-displacement addressing. Lesson 36 said an alias must copy
+the declaration's indirection count; this adds that it must copy the whole
+type. A cast reproduces the address and loses the codegen.
+
+Then the switch table, which needed no work at all. Retail's sealed-door table
+is at `0x801B1CE4`, offset 0x90 from the `unk_3459C` rodata subsegment start.
+That offset is eight-byte aligned, and `cc1-psx-26` aligns its tables to eight
+bytes relative to the section start, so the compiler's own table landed on the
+retail address. This is the other half of lesson 37: the prisoner's table sat
+at offset 0x4C and had to be forced with `ALIGNED4`, while this one sat at 0x90
+and did not. The rule is section-relative, so compute the offset before
+reaching for a computed goto.
+
+Result: `EntitySealedDoor` at 0x801B5F5C size 0xD94,
+`SealedDoorIsNearPlayer` at 0x801B5EE4 size 0x78, the tables at 0x80180EB8 and
+0x80180EE8, and `RNO2.BIN` byte-identical to retail.
