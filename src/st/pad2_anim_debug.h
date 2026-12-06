@@ -10,11 +10,18 @@
 #define BUTTON_SYMBOL PAD_CIRCLE
 #endif
 
+// A shared body may need the debug print to reference a retail rodata symbol
+// instead of emitting its own literal. The default keeps every other user on
+// the original string.
+#ifndef PAD2_ANIM_DEBUG_FORMAT
+#define PAD2_ANIM_DEBUG_FORMAT "charal %x\n"
+#endif
+
 /**
  * Debug: Press SQUARE / CIRCLE on the second controller
  * to advance/rewind current animation frame
  */
-FntPrint("charal %x\n", self->animCurFrame);
+FntPrint(PAD2_ANIM_DEBUG_FORMAT, self->animCurFrame);
 if (g_pads[1].pressed & PAD_SQUARE) {
     if (self->params) {
         break;

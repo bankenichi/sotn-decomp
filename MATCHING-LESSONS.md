@@ -1953,3 +1953,53 @@ away from ours. A one-register prologue difference is usually a value-model
 difference, not a scheduling difference: here the wrong pointer type had
 removed one live value from the loop. Read the saved-register set before
 reading the diff body.
+
+## 37. A compiler switch table is always 8-aligned, and a switch-case include can hide a break
+
+RNO2's `EntityPrisoner` was instruction-identical to retail in the first alias
+build and still failed the checksum. The body, the case order, the register
+allocation and every branch target matched. The difference was four bytes of
+padding.
+
+Retail's RNO2 rodata starts at `0x801B1C54`, which is 4 mod 8. The debug format
+string `D_us_801B1C90` is 16 bytes and ends exactly at `0x801B1CA0`, and retail's
+17-entry dispatch table starts there, four-byte aligned, not eight.
+`cc1-psx-26` emits a C switch table after an eight-byte alignment directive, so
+the compiler table lands at `0x801B1CA4`. That inserts four bytes before the
+first table and, because the table is 0x44 bytes, another four before the sealed
+door's table at `0x801B1CE4`, which then lands at `0x801B1CE8`. Every later
+rodata and text symbol shifts by 8. The overlay was 8 bytes longer,
+`EntitySealedDoor` and `strno2_TEXT_START` moved by 8, and `EntityPrisoner`
+itself disassembled identically. Nothing inside the function pointed at the
+cause.
+
+`asm_diff` is not a reliable detector for this. The first run showed a single
+one-sided `j` row and stopped, which reads like a scheduling difference at the
+case 6 tail. The real evidence was the built ELF symbol table:
+`D_us_801B1C90` at `0x801B1C90` but `jtbl_us_801B1CE4` at `0x801B1CEC`, eight
+bytes late, with the object's `.rodata` showing `jtbl.4` at offset 0x4C instead
+of 0x50.
+
+The fix is the lesson-22 chassis, one level more explicit.
+`static void* const jtbl[] ALIGNED4 = { &&case_0, ... };` with `ALIGNED4`
+(`__attribute__((aligned(4)))`) lands the table at the retail address even
+though the compiler's own table would not, and `goto *jtbl[step];` after a
+`step >= 0x11` bounds check produces the retail `sltiu`/`beqz`/`sll`/`lw`/
+`jr` dispatch. The case bodies are unchanged; only the labels and the exit got
+macros. The splat three-TU split is the fallback, and it costs two new files and
+a build-rule regeneration for the same bytes.
+
+The second trap is the one worth generalising. `src/st/pad2_anim_debug.h` is not
+a function. It is a fragment pasted into a `case`, and its two guards end in a
+bare `break` that leaves the enclosing switch. Under a computed goto there is no
+switch, so those `break` statements become invalid and the build fails. Wrapping
+the include in `do { ... } while (0)` gives them the same destination the switch
+gave them, and the loop runs once because the condition is false. Any shared
+switch-case fragment reused under a jump table needs that wrapper, because
+`break` is bound to the nearest loop or switch at the point of expansion, not to
+the construct it was written for.
+
+Two rules follow. A table that matches retail's values can still land at the
+wrong address, and the symbol table, not the function diff, is what shows it. A
+shared body that compiles in one consumer can be structurally invalid in another
+even when the bytes around it look right.

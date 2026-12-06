@@ -1,6 +1,14 @@
 // SPDX-License-Identifier: AGPL-3.0-or-later
 #include "rno2.h"
 
+/*
+ * RNO2 keeps the prisoner's animation tables and its debug format string in
+ * the overlay's generic data and rodata blobs. PRISONER_DATA_EXTERN aliases
+ * those retail symbols instead of letting the shared header emit its own
+ * copies, which would shift every later symbol in the overlay.
+ */
+#define PRISONER_DATA_EXTERN
+
 INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", func_us_801AB9EC_from_bo0);
 
 INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", func_us_801B5FB8_from_no2);
@@ -61,7 +69,12 @@ static void func_us_801AC73C_from_bo0(Primitive* prim) {
 
 INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", func_us_801B68EC_from_no2);
 
-INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", EntityPrisoner);
+/* The debug format string and its alignment padding are retail rodata, not
+   compiler output: emitting the literal here would put it at the front of the
+   object's .rodata and move the preceding functions' tables. */
+INCLUDE_RODATA("st/rno2/nonmatchings/unk_3459C", D_us_801B1C90);
+
+#include "../e_prisoner.h"
 
 INCLUDE_ASM("st/rno2/nonmatchings/unk_3459C", func_us_801B5EE4);
 
