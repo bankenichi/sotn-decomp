@@ -2098,3 +2098,77 @@ reaching for a computed goto.
 Result: `EntitySealedDoor` at 0x801B5F5C size 0xD94,
 `SealedDoorIsNearPlayer` at 0x801B5EE4 size 0x78, the tables at 0x80180EB8 and
 0x80180EE8, and `RNO2.BIN` byte-identical to retail.
+
+## 39. A mirrored twin shares the tables and still differs at four opcodes
+
+The RNO2 secret-wall particle updater `func_us_801AB9EC_from_bo0` is NO2's
+`func_us_801B59C4` with the room mirrored. The two bodies have the same
+control flow, the same table shapes and, for the velocity table, the same
+bytes. Four instructions separate them, and each one changes behaviour that a
+straight twin copy would get wrong.
+
+**1. Case 0 loads the destination before the table word.** Retail RNO2
+subtracts:
+
+    lw   v1,0xC(a0)      ; prim->next->u0
+    ...
+    lw   v0,%lo(D_us_80180D58)(at)
+    nop
+    subu v1,v1,v0
+    sw   v1,0xC(a0)
+
+NO2 stores the table word directly. Both tables begin with `0xFFFF8000`, so
+the C reads like a negation in either overlay. In NO2 `u0` becomes -0x8000; in
+RNO2 it becomes `old + 0x8000`, preserving the horizontal speed the spawner
+left on the primitive. The load order is the tell: loading the destination
+before the table value means a compound assignment, not an assignment.
+
+**2. Cases 1 and 4 add a floor bound.** RNO2 tests
+
+    if ((collider.effects & EFFECT_SOLID) || posY > 0x100)
+
+where NO2 tests only the collision flags. RNO2 throws its debris down and off
+the bottom of the room, where `CheckCollision` reports no solid, so the row
+bound is the real impact condition. Without it the fragments fall forever and
+the `E_INTENSE_EXPLOSION` spawn never runs.
+
+**3. Case 2 keeps the horizontal term positive.** RNO2 stores
+`(Random() & 7) * 0x2800`; NO2 negates it. The missing `negu` is the mirrored
+direction. Nothing in the data says which way is intended; the mask and
+multiply are identical.
+
+**4. Case 3 flips the start value and the tile test together.** RNO2 stores
+`-0xE000 - ((Random() & 7) << 0xE)` where NO2 stores `0xE000 - ...`, and the
+selector inverts with it:
+
+    if (LOW(prim->next->u0) < 0) {
+        prim->next->r3 = 16;
+    } else {
+        prim->next->r3 = 17;
+    }
+
+That compiles to `bgez` with `0x11` in the delay slot and `0x10` on the
+negative path. NO2's `> 0` form picks 16 for the positive half. The sign of
+the velocity and the polarity of the test are one decision; changing either
+alone leaves a legal body drawing the wrong sprite half.
+
+The data labels are their own trap. The 16-row fixed-point table is published
+as two labels four bytes apart, `D_us_80180D58` on row 0 column 0 and
+`D_us_80180D5C` on row 0 column 1. That is spimdisasm naming the nearest label
+at each first access, not two arrays. Declaring
+
+    extern s32 D_us_80180D58[][2];
+
+makes the second column `%lo + 4`, which the linker resolves to
+`D_us_80180D5C`; both labels stay defined by `D58.data.s`, and this translation
+unit emits no data of its own. Two separate one-dimensional arrays would also
+link, but they give the compiler two independent bases and lose the shared
+`sll r3,3` address arithmetic. The declaration has to describe the logical
+object even when retail splits its labels, which is lesson 36 at label
+granularity. The tpage table is `extern s16 D_us_80180DD8[]` because retail
+indexes it with `r3 << 1`; declaring it `u8[]` compiles without a diagnostic and
+addresses half the bytes.
+
+Result: all four remaining stubs in `src/st/rno2/unk_3459C.c` now have C
+bodies, `func_us_801AB9EC_from_bo0` at 0x801B459C size 0x618, and `RNO2.BIN`
+byte-identical to retail.

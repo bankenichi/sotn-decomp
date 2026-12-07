@@ -23,9 +23,9 @@ under any MCP client.
 | live authority | current value |
 |---|---|
 | Build oracle | **113/113** from the artifacts on disk |
-| Decompiled | **94.5%**, 8226/8725 functions; 499 US `INCLUDE_ASM` stubs remain |
-| Queue | 983 records: 484 matched, 315 todo, 139 escalated, 44 deferred, 1 near |
-| Provenance | upstream-harvest 67, shim-segment 9, shim-header 117, transplant 136, twin-port 45, permuter 17, hand-derived 3, claude-manual 8, model-fleet 52, unknown 30 |
+| Decompiled | **94.5%**, 8230/8725 functions; 495 US `INCLUDE_ASM` stubs remain |
+| Queue | 983 records: 488 matched, 311 todo, 139 escalated, 44 deferred, 1 near |
+| Provenance | upstream-harvest 67, shim-segment 9, shim-header 117, transplant 136, twin-port 48, permuter 17, hand-derived 4, claude-manual 8, model-fleet 52, unknown 30 |
 | Automation | 188 modules, 75 suites plus 37 module self-tests, 99 tools, 119 diagnostics |
 
 This block is regenerated from the same queue, checksum manifest, linker maps, provenance classifier, and connector inventory as `README.md`.
