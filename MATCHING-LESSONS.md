@@ -2172,3 +2172,45 @@ addresses half the bytes.
 Result: all four remaining stubs in `src/st/rno2/unk_3459C.c` now have C
 bodies, `func_us_801AB9EC_from_bo0` at 0x801B459C size 0x618, and `RNO2.BIN`
 byte-identical to retail.
+
+## 40. Same address, same bytes, different source: the enemy-def access form sets the schedule
+
+`g_api` is at 0x8003C774 and its `enemyDefs` member is at 0x8003C808.
+`g_api_enemyDefs` is declared at that same address, so `g_api.enemyDefs[N]` and
+`g_api_enemyDefs[N]` name the same memory at runtime. They are not the same
+compile. In the unlinked object the first is `lui v0; lw v0,0x94(v0)` and the
+second is `lui v0; lw v0,0(v0)`; after relocation both become
+`lui v0,0x8004; lw v0,-0x37F8(v0)`. The linked checksum cannot tell them apart,
+and the object size can even agree, because the dot form's extra `lw` is
+exactly the size of the `nop` the underscore form drops.
+
+The RNO2 flying zombie needs the dot form at every hit-point site. Retail's
+prologue is:
+
+    sh   zero,0x3c(s1)     # hitboxState = 0
+    lui  v0,0x8004
+    lw   v0,-0x37f8(v0)
+    nop
+    lhu  v0,0x25c(v0)
+
+The two-load chain pins the pointer load after the store and leaves the delay
+slot unfilled, which is the retail `nop`. The single-load forms,
+`g_api_enemyDefs[N]` or a local `EnemyDef*` assigned from it, let GCC hoist the
+address computation above the store and put the store in the delay slot,
+losing four bytes per block. `EntityFlyingZombie2` has two such blocks, hence
+the 8-byte shortfall at 0x824 against retail 0x82C. `EntityFlyingZombie1` also
+flips register allocation: the dot form gives retail's `lhu a0` result and
+`v1` step counter, while the local-pointer form gives `lhu v1` and puts the
+base in `a0`.
+
+Two measurement traps sat on top of this. `asm_diff` shells out to make and
+prints `make: Nothing to be done for 'build/us/RNO2.BIN'` when the object
+changed but the binary did not; the diff then describes the previous build.
+Force `ninja build/us/RNO2.BIN` after any edit before trusting it. And a size
+sweep is not an oracle: the dot form's 0x82C was right for the wrong reason
+until the expected object's `.text` showed `lw 0(v0)`, not `lw 0x94(v0)`. The
+expected object is the ground truth for the unlinked encoding; the linked
+binary is the ground truth for the final bytes, and both have to agree.
+
+Result: both RNO2 flying-zombie records matched, 0x82C and 0x5FC, `RNO2.BIN`
+unchanged at 313816 bytes.
