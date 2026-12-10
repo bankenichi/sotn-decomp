@@ -19,9 +19,9 @@ mistake impossible twice.
 | live authority | current value |
 |---|---|
 | Build oracle | **113/113** from the artifacts on disk |
-| Decompiled | **94.6%**, 8233/8725 functions; 492 US `INCLUDE_ASM` stubs remain |
-| Queue | 983 records: 491 matched, 308 todo, 139 escalated, 44 deferred, 1 near |
-| Provenance | upstream-harvest 67, shim-segment 9, shim-header 117, transplant 136, twin-port 51, permuter 17, hand-derived 4, claude-manual 8, model-fleet 52, unknown 30 |
+| Decompiled | **94.6%**, 8235/8725 functions; 490 US `INCLUDE_ASM` stubs remain |
+| Queue | 983 records: 493 matched, 306 todo, 139 escalated, 44 deferred, 1 near |
+| Provenance | upstream-harvest 69, shim-segment 9, shim-header 117, transplant 136, twin-port 51, permuter 17, hand-derived 4, claude-manual 8, model-fleet 52, unknown 30 |
 | Automation | 188 modules, 75 suites plus 37 module self-tests, 99 tools, 119 diagnostics |
 
 This block is regenerated from the same queue, checksum manifest, linker maps, provenance classifier, and connector inventory as `README.md`.
@@ -54,7 +54,7 @@ This block is regenerated from the same queue, checksum manifest, linker maps, p
 | `ST/RLIB` | 20 | 19 | 0 | 1 | 0 | 2 |
 | `ST/RNO0` | 31 | 1 | 1 | 18 | 11 | 188 |
 | `ST/RNO1` | 23 | 23 | 0 | 0 | 0 | 19 |
-| `ST/RNO2` | 15 | 13 | 0 | 2 | 0 | 33 |
+| `ST/RNO2` | 13 | 11 | 0 | 2 | 0 | 35 |
 | `ST/RNO4` | 56 | 55 | 0 | 1 | 0 | 28 |
 | `ST/RNZ1` | 38 | 34 | 0 | 3 | 1 | 27 |
 | `ST/SEL` | 1 | 0 | 0 | 1 | 0 | 0 |
@@ -1450,3 +1450,5 @@ Status: **done**, **open**, **partial**, **void** (turned out unnecessary),
 | 359 | **done** | Landed the RNO2 flying-zombie pair, `EntityFlyingZombie2` (legs, 0x801C7A9C, 0x82C) and `EntityFlyingZombie1` (torso, 0x801C82C8, 0x5FC), from the stlib bodies in `src/st/lib/e_flying_zombie.c`. The tables live in the RNO2 retail data blob `asm/us/st/rno2/data/1F28.data.s`, so `src/st/rno2/unk_47A9C.c` declares them extern and emits no data. The bodies differ from stlib at two points: the child spawn is followed by `self->zPriority += 2;`, and the half hit points come from `g_api.enemyDefs`. Upstream's October 2026 shared-header version (`src/st/e_flying_zombie.h`, commit ddfe818) was used as the reference body; our fork keeps the TU split because the splat config still has the raw data blob. The last 8 bytes were a source-form scheduling problem, recorded as MATCHING-LESSONS lesson 40: `g_api.enemyDefs[N].hitPoints` is required, while `g_api_enemyDefs[N]` or a local `EnemyDef*` hoists the load and drops the retail `nop`. Proof: `make_build(us)` rc=0, `verify_build(us)` 113/113, `asm_diff` overlay `strno2` zero differing rows for both symbols, `build/us/RNO2.BIN` sha1 e92dc877e03e4785414a72bf1b3603345eade364 matching `disks/us/ST/RNO2/RNO2.BIN` at 313816 bytes. Both queue records reported matched with proof, `METHOD=TWIN-MOVE` and `keep_note=True`. Queue is 983 total, 490 matched, 309 todo. |
 
 | 360 | **done** | Landed RNO2 `func_us_801B4DA4_from_bo0` (upstream `EntityHouseShader`, 0x33978, 0x510) from `src/st/rno2/e_house_shader.c`. It is not the NO2 header body: quads 5, 6 and 7 carry RNO2 colours, UVs and vertex offsets, and the clip RECT is the extern `D_us_801B1C4C` owned by `e_spikes` rodata, because a local aggregate would add eight bytes and shift every later RNO2 symbol. The allocator calls keep the upstream `g_api.func_*` spelling: the alias spelling `g_api_func_*` is four bytes short (0x50C) and changes register allocation and delay-slot placement, while the dot form reproduces retail's 0x510 schedule. The three raw object byte differences against `expected/` are only the unlinked `%lo` immediates; `asm-diff` resolves both sides to the same linked loads. Recorded as MATCHING-LESSONS lesson 41. Proof: `make_build(us)` rc=0, `verify_build(us)` 113/113, `build/us/RNO2.BIN` sha1 e92dc877e03e4785414a72bf1b3603345eade364 at 313816 bytes. Queue record reported matched with proof, `METHOD=TWIN-MOVE` and `keep_note=True`. Queue is 983 total, 491 matched, 308 todo. |
+
+| 361 | **done** | Landed RNO2 `EntityBreakable` (0x801B22E4, 0x37C) and `EntityBreakableDebris` (0x801B2664, 0x2F8) from upstream `src/st/rno2/e_breakable.c`. This is the RNO2 body, not the NO2 shared header: type 0 (wall-double candelabra) sets `drawFlags = ENTITY_ROTATE` and `rotate = ROT(180)` on init and resets both on break, and the bust takes the persistent item drop and `DestroyEntity` path instead of `ReplaceBreakableWithItemDrop`. The tables stay in the shared data blob at 0x80180A64 and are declared extern (`D_us_80180AC0` through `D_us_80180B60`), so the TU still emits only its 0x28-byte jump table at 0x31C24. Added `INVERTED_STAGE`, `PAL_BREAKABLE` (0x226) and `PAL_BREAKABLE_DEBRIS` (0x22A) to `rno2.h` to match upstream; all 30 RNO2 objects rebuilt and the overlay remained byte-identical. Recorded as MATCHING-LESSONS lesson 42. Proof: `make_build(us)` rc=0, `verify_build(us)` 113/113, `asm_diff` overlay `strno2` zero one-sided rows for both symbols, `build/us/RNO2.BIN` sha1 e92dc877e03e4785414a72bf1b3603345eade364 at 313816 bytes. Both queue records reported matched with proof, `METHOD=UPSTREAM-HARVEST` and `keep_note=True`. Queue is 983 total, 493 matched, 306 todo. |

@@ -2260,3 +2260,32 @@ disassembly decide which one is source truth. `expected/*.o` is reassembled
 retail assembly, so its relocation names are splat's nearest-label choice, not
 a record of the identifier the original source used. Judge this TU by
 `RNO2.BIN`, not by `cmp` on the object.
+
+## 42. RNO2 has upstream bodies, but the fork's data layout splits them
+
+`EntityBreakable` and `EntityBreakableDebris` are upstream's
+`src/st/rno2/e_breakable.c`, not the shared `src/st/e_breakable_with_debris.h`
+body. Two RNO2 behaviours make them distinct: breakable type 0, the wall-double
+candelabra, sets `drawFlags = ENTITY_ROTATE` and `rotate = ROT(180)` on init and
+resets both when it breaks, and the bust takes the persistent item drop and
+`DestroyEntity` path (the `STAGE_IS_TOP` branch in the shared header) instead of
+falling through to `ReplaceBreakableWithItemDrop`.
+
+The porting seam is data, not code. Upstream defines ten static tables in the
+same translation unit, but this fork's splat config puts them in the shared data
+blob at 0x80180A64 and gives `unk_322E4` only the 0x28-byte jump table at
+0x31C24. Copying upstream's statics would move every later symbol, so the body
+references the blob through extern aliases and the compiler emits only the jump
+table. The same pattern already landed the flying zombies and the secret wall.
+
+RNO2 is an inverted stage and upstream says so in `rno2.h`. Our fork had omitted
+`#define INVERTED_STAGE`, so the shared header's inverted branches would have
+compiled the wrong direction. Adding it is safe now because none of the shared
+headers included by the other RNO2 translation units test that macro; all 30
+RNO2 objects were rebuilt and the overlay stayed byte-identical. The two palette
+values the debris body needs, `PAL_BREAKABLE` 0x226 and `PAL_BREAKABLE_DEBRIS`
+0x22A, were missing from the same header and are now there.
+
+The proof for this pair is the whole overlay, not an object diff: after the two
+bodies replaced their `INCLUDE_ASM` lines, `RNO2.BIN` still hashed to
+`e92dc877e03e4785414a72bf1b3603345eade364` at 313816 bytes.
