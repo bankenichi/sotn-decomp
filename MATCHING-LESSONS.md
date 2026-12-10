@@ -2214,3 +2214,49 @@ binary is the ground truth for the final bytes, and both have to agree.
 
 Result: both RNO2 flying-zombie records matched, 0x82C and 0x5FC, `RNO2.BIN`
 unchanged at 313816 bytes.
+
+## 41. RNO2's house shader is not the NO2 body, and expected/ is not a source oracle
+
+`func_us_801B4DA4_from_bo0` is upstream's `EntityHouseShader`
+(`src/st/rno2/e_house_shader.c`), not the `src/st/no2_unk_34DA4.h` body that
+the other RNO2 stubs reuse. Three translucent quads carry RNO2 constants:
+quad 5 uses `r0/g0/b0 = 0x48/0x30/0x48`, quad 6 uses
+`u0=u2=0x49, u1=u3=0x71, v0=v1=0x97, v2=v3=0xBF`, and quad 7 uses
+`x0=x2=0x39, x1=x3=0x81, y0=y1=0x87, y2=y3=0xCF`. Everything else is the NO2
+body. Parameterising the shared header for those three rows would be more work
+than a standalone translation unit, and the header has to stay byte-identical
+for NO2 and BO0.
+
+The clip rectangle is not a local aggregate. Retail copies it from
+`D_us_801B1C4C`, the first eight bytes of `e_spikes`'s rodata segment, so the
+TU declares `extern RECT D_us_801B1C4C;` and `e_spikes.c` keeps ownership
+through `INCLUDE_RODATA`. A local `RECT rect = {0, 0x100, 0x50, 0xC0};`
+compiles to the same instructions but emits eight bytes of rodata here and
+shifts every later RNO2 symbol.
+
+The instruction-level trap is the allocator spelling. `g_api` is at
+0x8003C774; the prim and env pointers are fields at +0x6C and +0x88, and splat
+also publishes labels at 0x8003C7E0 and 0x8003C7FC named
+`g_api_func_800EDB58` and `g_api_func_800EDB08`. The dot form emits
+`lui v0,%hi(g_api); lw v0,0x6c(v0)`, the alias form emits
+`lui v0,%hi(g_api_func_800EDB58); lw v0,0(v0)`. Raw
+`objcopy --only-section=.text` against `expected/` therefore shows three
+differing bytes, the `%lo` immediates of the three allocator loads (one prim,
+two env). They are a relocation display artifact: both spellings resolve to
+the same linked address, and `asm-diff` prints the same
+`lw v0,-0x3820(v0)` and `lw v0,-0x3804(v0)` on both sides.
+
+Do not "fix" that object diff with the alias spelling. The alias form is one
+instruction shorter, 0x50C against 0x510, and changes the allocation: the
+pointer goes to `a1`, `move a0,s0` is hoisted above the flags store to fill the
+load delay, and the flags store lands in the `jalr` delay slot. Retail's 0x510
+schedule needs the pointer in `v0`, which forces the flags store first, leaves
+a real `nop` in the load delay, and puts `move a0,s0` in the `jalr` delay slot.
+The four missing bytes shift every later overlay symbol and break the checksum.
+
+The general rule is lesson 40's, with the direction reversed: when two
+spellings name the same address, the linked artifact and the resolved
+disassembly decide which one is source truth. `expected/*.o` is reassembled
+retail assembly, so its relocation names are splat's nearest-label choice, not
+a record of the identifier the original source used. Judge this TU by
+`RNO2.BIN`, not by `cmp` on the object.

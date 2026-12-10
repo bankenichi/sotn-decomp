@@ -13,9 +13,9 @@ For the mechanisms that land matches, read `automation/README.md`.
 | live authority | current value |
 |---|---|
 | Build oracle | **113/113** from the artifacts on disk |
-| Decompiled | **94.6%**, 8232/8725 functions; 493 US `INCLUDE_ASM` stubs remain |
-| Queue | 983 records: 490 matched, 309 todo, 139 escalated, 44 deferred, 1 near |
-| Provenance | upstream-harvest 67, shim-segment 9, shim-header 117, transplant 136, twin-port 50, permuter 17, hand-derived 4, claude-manual 8, model-fleet 52, unknown 30 |
+| Decompiled | **94.6%**, 8233/8725 functions; 492 US `INCLUDE_ASM` stubs remain |
+| Queue | 983 records: 491 matched, 308 todo, 139 escalated, 44 deferred, 1 near |
+| Provenance | upstream-harvest 67, shim-segment 9, shim-header 117, transplant 136, twin-port 51, permuter 17, hand-derived 4, claude-manual 8, model-fleet 52, unknown 30 |
 | Automation | 188 modules, 75 suites plus 37 module self-tests, 99 tools, 119 diagnostics |
 
 This block is regenerated from the same queue, checksum manifest, linker maps, provenance classifier, and connector inventory as `README.md`.
